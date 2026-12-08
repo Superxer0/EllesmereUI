@@ -167,15 +167,17 @@ PF.Fill = function(b, s, a, pv)
     health:SetStatusBarColor(c.r, c.g, c.b, a)
 end
 
--- The Party and Raid tabs each keep their own Position, Extra Width/Height, Free Move spot and Free
--- Move Growth Direction. A tab reads the shared key until it sets its own: a view over the saved
--- table that never writes on read. Every other key (the tab toggles, Pet Health Color, Pet Side) is
--- the saved one.
+-- The Party and Raid tabs each keep their own Position, Extra Width/Height, Free Move spot, Free
+-- Move Growth Direction and Heal Prediction. A tab reads the shared key until it sets its own: a
+-- view over the saved table that never writes on read. Every other key (the tab toggles, Pet Health
+-- Color, Pet Side) is the saved one.
 PF.TAB_KEY = {
     party = { position = "party_position", extraWidth = "party_extraWidth", extraHeight = "party_extraHeight",
-              freePos = "party_freePos", freeRect = "party_freeRect", freeGrowth = "party_freeGrowth" },
+              freePos = "party_freePos", freeRect = "party_freeRect", freeGrowth = "party_freeGrowth",
+              healPrediction = "party_healPrediction" },
     raid  = { position = "raid_position", extraWidth = "raid_extraWidth", extraHeight = "raid_extraHeight",
-              freePos = "raid_freePos", freeRect = "raid_freeRect", freeGrowth = "raid_freeGrowth" },
+              freePos = "raid_freePos", freeRect = "raid_freeRect", freeGrowth = "raid_freeGrowth",
+              healPrediction = "raid_healPrediction" },
 }
 PF.views = {}
 PF.View = function(ctx)
@@ -311,8 +313,9 @@ PF.SyncShownEvents = function()
         PF.petEv = pet
         if pet then ev:RegisterEvent("UNIT_PET") else ev:UnregisterEvent("UNIT_PET") end
     end
-    -- Incoming heals, only while Heal Prediction is on (the trackers flipped below take it too).
-    local pred = (want and PF.PredOn()) and true or false
+    -- Incoming heals, only while the pets on screen have Heal Prediction on (the trackers flipped
+    -- below take it too).
+    local pred = (want and PF.PredWanted()) and true or false
     if PF.predEv ~= pred then
         PF.predEv = pred
         if PF.shownEv == want then
@@ -708,15 +711,26 @@ PF.PaintName = function(b, u)
     if UnitExists(u) then FB.PaintName(b, u, FB.Source(b)) end
 end
 
--- Heal Prediction (opt-in, off by default): incoming heals past the pet's health as on the unit
--- frames, in the Heal Prediction color and opacity of the frames the pet is styled from. A button's
--- bar is built on its first paint with the option on and kept here, off the secure button; with it
--- off nothing listens and a built bar stays hidden.
+-- Heal Prediction (opt-in, off by default, one switch per tab): incoming heals past the pet's
+-- health as on the unit frames, in the Heal Prediction color and opacity of the frames the pet is
+-- styled from. A button's bar is built on its first paint with the option on and kept here, off the
+-- secure button; with it off nothing listens and a built bar stays hidden.
 PF.pred = setmetatable({}, { __mode = "k" })
 PF.DEF_PRED = { r = 102/255, g = 243/255, b = 102/255 }
-PF.PredOn = function()
-    local raw = PF.Raw()
-    return (raw and raw.healPrediction == true) or false
+PF.PredOn = function(ctx)
+    local raw = ctx and PF.Raw()
+    return (raw and PF.View(ctx).healPrediction == true) or false
+end
+-- The tab a pet follows: the Party tab beside the party frames, else the one the header was last
+-- laid out for.
+PF.PredCtx = function(b)
+    if FB.src[b] == PF.PartySource then return "party" end
+    return PF.styleCtx
+end
+-- Whether the pets up now (the Beside Owner pets or the header, never both) want it.
+PF.PredWanted = function()
+    if PF.ownerActive then return PF.PredOn("party") end
+    return (PF.active and PF.PredOn(PF.styleCtx)) or false
 end
 
 -- b's bar: a StatusBar in a clip frame that bounds it to the missing health, under the texts.
@@ -799,7 +813,7 @@ end
 
 -- The full paint's part: up and painted while the option is on and the pet exists, else hidden.
 PF.RefreshPred = function(b, u)
-    if u and PF.PredOn() and UnitExists(u) then
+    if u and PF.PredOn(PF.PredCtx(b)) and UnitExists(u) then
         PF.PredStyle(b, FB.Source(b)):Show()
         PF.PaintPred(b, u)
         return
@@ -1288,6 +1302,8 @@ PF.Layout = function(restyle)
         local ss = PF.StyleSource()
         restyled = PF.StyleChanged("hdr", ss, ResolveHealthTexture(ss), PF.CompactStyleInput, PF.STYLE_N + 1)
     end
+    -- The new tab's Heal Prediction switch can differ from the old one's.
+    if flipped then PF.SyncShownEvents() end
     if resized then
         for _, b in ipairs(PF.buttons) do b:SetSize(w, h) end
     end
@@ -1479,7 +1495,7 @@ PF.PvFrame = function(i, parent, s, w, h, c, grouped)
     -- inverted fill (the _euiInv stamp FB.StyleVisuals just left).
     f._health:SetValue(f._health._euiInv and (100 - pct) or pct)
     -- Heal Prediction: a made-up incoming heal (pet.pred, percent) on the hurt pets.
-    if pet.pred and PF.PredOn() then
+    if pet.pred and PF.PredOn(ns._partyPvActive == true and "party" or "raid") then
         local bar = PF.PredStyle(f, s)
         bar:SetMinMaxValues(0, 100)
         bar:SetValue(pet.pred)

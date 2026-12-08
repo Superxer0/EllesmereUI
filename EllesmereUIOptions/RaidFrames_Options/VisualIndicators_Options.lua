@@ -1840,13 +1840,13 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
                   PFRefreshPreview()
               end }); y = y - h
 
-        -- One switch for both tabs; the color and opacity are the frames' own Heal Prediction ones.
+        -- This tab's own switch; the color and opacity are the frames' own Heal Prediction ones.
         -- It ends the section: beside Pet Side, else on a row of its own.
         local healPred = { type="toggle", text="Heal Prediction",
             tooltip="Shows incoming heals on the pet frames, in the frames' Heal Prediction color and opacity.",
-            getValue = function() return PFSet().healPrediction == true end,
+            getValue = function() return PFTab().healPrediction == true end,
             setValue = function(v)
-                PFSet().healPrediction = v or nil
+                PFTab().healPrediction = v and true or false
                 ns._PF_PredSync()
                 PFRefreshPreview()
             end }
