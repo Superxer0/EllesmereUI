@@ -1680,8 +1680,8 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
             if ns.previewActive() then ns.ShowPreview() end
             if ns.partyPvActive() then ns.ShowPartyPreview() end
         end
-        -- The last row holds what the chosen position needs: the Move Frames button (Free Move)
-        -- or Pet Side (Beside Owner). The other positions have none.
+        -- The end of the section holds what the chosen position needs: the Move Frames button
+        -- (Free Move) or Pet Side (Beside Owner). The other positions have none.
         local function PFPlacement()
             local p = PFTab().position
             if p == "free" or (p == "owner" and onParty) then return p end
@@ -1841,16 +1841,15 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
               end }); y = y - h
 
         -- One switch for both tabs; the color and opacity are the frames' own Heal Prediction ones.
-        row, h = W:DualRow(parent, y,
-            { type="toggle", text="Heal Prediction",
-              tooltip="Shows incoming heals on the pet frames, in the frames' Heal Prediction color and opacity.",
-              getValue = function() return PFSet().healPrediction == true end,
-              setValue = function(v)
-                  PFSet().healPrediction = v or nil
-                  ns._PF_PredSync()
-                  PFRefreshPreview()
-              end },
-            BLANK()); y = y - h
+        -- It ends the section: beside Pet Side, else on a row of its own.
+        local healPred = { type="toggle", text="Heal Prediction",
+            tooltip="Shows incoming heals on the pet frames, in the frames' Heal Prediction color and opacity.",
+            getValue = function() return PFSet().healPrediction == true end,
+            setValue = function(v)
+                PFSet().healPrediction = v or nil
+                ns._PF_PredSync()
+                PFRefreshPreview()
+            end }
 
         local placement = PFPlacement()
         if placement == "free" then
@@ -1891,7 +1890,10 @@ local function BuildVisualIndicators(parent, y, W, onSection, EYE, CustomBorderO
                       ns.PF_Apply()
                       PFRefreshPreview()
                   end },
-                BLANK()); y = y - h
+                healPred); y = y - h
+        end
+        if placement ~= "owner" then
+            row, h = W:DualRow(parent, y, healPred, BLANK()); y = y - h
         end
         end
         _secY = y

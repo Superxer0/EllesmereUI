@@ -734,11 +734,6 @@ PF.PredBar = function(b)
     bar:SetSize(health:GetSize())
     health:HookScript("OnSizeChanged", function(_, w, h) bar:SetSize(w, h) end)
     p = { clip = clip, bar = bar }
-    if CreateUnitHealPredictionCalculator then
-        local calc = CreateUnitHealPredictionCalculator()
-        if calc.SetMaximumHealthMode then calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.Default) end
-        p.calc = calc
-    end
     PF.pred[b] = p
     return p
 end
@@ -777,11 +772,17 @@ PF.PredStyle = function(b, s)
 end
 
 -- The incoming heals against the max health, straight into the bar (secret-safe):
--- UNIT_HEAL_PREDICTION, UNIT_MAXHEALTH and the full paint.
+-- UNIT_HEAL_PREDICTION, UNIT_MAXHEALTH and the full paint. The calculator comes with the first
+-- real paint (the preview pets never take one).
 PF.PaintPred = function(b, u)
     local p = PF.pred[b]
     if not p then return end
     local calc, maxHealth, heals = p.calc
+    if not calc and CreateUnitHealPredictionCalculator then
+        calc = CreateUnitHealPredictionCalculator()
+        if calc.SetMaximumHealthMode then calc:SetMaximumHealthMode(Enum.UnitMaximumHealthMode.Default) end
+        p.calc = calc
+    end
     if calc and UnitGetDetailedHealPrediction then
         UnitGetDetailedHealPrediction(u, nil, calc)
         maxHealth, heals = calc:GetMaximumHealth(), calc:GetIncomingHeals()
@@ -815,10 +816,12 @@ PF.OnTrackerEvent = function(_, event, u)
         paint = PF.ApplyRange
     elseif event == "UNIT_NAME_UPDATE" then
         paint = PF.PaintName
-    elseif event == "UNIT_HEAL_PREDICTION" then
-        paint = PF.PaintPred
-    elseif event == "UNIT_MAXHEALTH" and PF.predEv then
-        paint = PF.PaintHealthPred
+    elseif PF.predEv then
+        if event == "UNIT_HEAL_PREDICTION" then
+            paint = PF.PaintPred
+        elseif event == "UNIT_MAXHEALTH" then
+            paint = PF.PaintHealthPred
+        end
     end
     local b = PF.byUnit[u]
     if b and b:IsVisible() then paint(b, u) end
